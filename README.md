@@ -493,3 +493,5 @@ docker logs deepseek-ocr-server -f
 - Properly configured with CUDA 11.8 + Flash Attention 2.0
 - Tested and working on Windows 11 with Docker Desktop
 - Model output format: Markdown (`.mmd` files) with extracted text
+
+More of my work: [projects](https://ghoshsrinjoy.github.io/projects/) and [machine learning playgrounds](https://ghoshsrinjoy.github.io/spaces/) that run in your browser.
