@@ -1,6 +1,6 @@
 # DeepSeek-OCR Docker Setup
 
-✅ **Fully Working** - Production-ready Docker setup for running DeepSeek-OCR with NVIDIA CUDA support on **Windows, Linux, and Mac**, using **exact requirements** from the official repository.
+✅ **Fully Working** - Production-ready Docker setup for running DeepSeek-OCR with NVIDIA CUDA support on **Windows and Linux**, using **exact requirements** from the official repository.
 
 ## Features
 
@@ -13,7 +13,7 @@
 - 💾 **Persistent Models**: Models cached in customizable location (default: `D:/data/models`)
 - 🌐 **Flask API**: RESTful interface with `/ocr` and `/ocr/stream` endpoints
 - 📊 **Progress Tracking**: Real-time animated progress during OCR inference
-- 🖥️ **Cross-Platform**: Docker backend works on Windows, Linux, and Mac
+- 🖥️ **Cross-Platform**: Docker backend works on Windows and Linux
 
 ## Example
 
@@ -70,12 +70,11 @@ Based on [official DeepSeek-OCR GitHub](https://github.com/deepseek-ai/DeepSeek-
 
 1. **Docker** (Platform-specific)
    - **Windows**: [Docker Desktop](https://www.docker.com/products/docker-desktop) with WSL2 backend
-   - **Mac**: [Docker Desktop for Mac](https://www.docker.com/products/docker-desktop)
    - **Linux**: Docker Engine + nvidia-docker2 (see [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/install-guide.html))
 
-2. **NVIDIA GPU** with recent drivers (optional but recommended)
+2. **NVIDIA GPU** with recent drivers (required)
    - Verify GPU support: `docker run --rm --gpus all nvidia/cuda:11.8.0-base-ubuntu22.04 nvidia-smi`
-   - Works on CPU too (slower)
+   - The model's code needs CUDA, so it doesn't run on a CPU alone or on a Mac
 
 3. **Python 3.8+** (optional, for client script)
 
@@ -94,26 +93,33 @@ Based on [official DeepSeek-OCR GitHub](https://github.com/deepseek-ai/DeepSeek-
 
 1. **Customize your model path** (see [Customizing Model Storage Path](#customizing-model-storage-path))
 
-2. **Start the container**:
+2. **Create the settings file**:
+
+   ```bash
+   cp .env.example .env
+   ```
+
+3. **Start the container**:
 
    ```bash
    docker-compose up -d
    ```
 
-3. **Check logs**:
+4. **Check logs**:
 
    ```bash
    docker-compose logs -f
    ```
 
-4. **Wait for model download** (~6.68 GB, first time only)
+5. **Wait for model download** (~6.68 GB, first time only)
 
-5. **Use the API**:
+6. **Use the API**. It reads files inside the container, so copy your image there first:
 
    ```bash
+   docker cp image.jpg deepseek-ocr-server:/tmp/image.jpg
    curl -X POST http://localhost:5000/ocr \
      -H "Content-Type: application/json" \
-     -d '{"image": "https://example.com/image.jpg"}'
+     -d '{"image_path": "/tmp/image.jpg"}'
    ```
 
 ### Option 2: Using Python Client Script (Windows-focused)
@@ -140,7 +146,7 @@ Based on [official DeepSeek-OCR GitHub](https://github.com/deepseek-ai/DeepSeek-
 
 ## Configuration (.env file)
 
-Edit the [.env](.env) file to customize model behavior:
+Edit your `.env` file, the copy of [.env.example](.env.example), to customize model behavior. Then restart the container with `docker restart deepseek-ocr-server`.
 
 ```env
 # Model configuration presets:
@@ -166,7 +172,7 @@ TORCH_DTYPE=bfloat16
 Pick any directory on your system where you want to store the model files (~10GB):
 
 - Windows: `C:/Users/YourName/models`, `E:/ml-models`, etc.
-- Linux/Mac: `/home/yourname/models`, `/data/models`, etc.
+- Linux: `/home/yourname/models`, `/data/models`, etc.
 
 ### Step 2: Update docker-compose.yml
 
@@ -188,24 +194,24 @@ volumes:
 volumes:
   - E:/ml-models:/data/models
 
-# Linux/Mac
+# Linux
 volumes:
   - /home/yourname/models:/data/models
 ```
 
 ### Step 3: Update ocr_inference.py (if using Python client)
 
-Edit [ocr_inference.py](ocr_inference.py) line 15:
+Edit [ocr_inference.py](ocr_inference.py) line 14:
 
 ```python
 # Change this line to match your model storage path
-MODEL_VOLUME = "D:/data/models:/data/models"
+MODEL_PATH_HOST = "D:/data/models"
 ```
 
 Example:
 
 ```python
-MODEL_VOLUME = "C:/Users/YourName/models:/data/models"
+MODEL_PATH_HOST = "C:/Users/YourName/models"
 ```
 
 ### Step 4: Create the Directory
@@ -216,7 +222,7 @@ Make sure the directory exists on your system:
 # Windows
 mkdir C:\Users\YourName\models
 
-# Linux/Mac
+# Linux
 mkdir -p /home/yourname/models
 ```
 
@@ -224,7 +230,7 @@ mkdir -p /home/yourname/models
 
 The format is: `HOST_PATH:CONTAINER_PATH`
 
-- **HOST_PATH**: Your actual folder on Windows/Linux/Mac (e.g., `D:/data/models`)
+- **HOST_PATH**: Your actual folder on Windows or Linux (e.g., `D:/data/models`)
 - **CONTAINER_PATH**: Where it appears inside Docker (always `/data/models`)
 - The colon `:` separates them
 - Files are synced between both locations
@@ -242,7 +248,7 @@ volumes:
 ## Architecture
 
 ```text
-Host (Windows/Linux/Mac)
+Host (Windows/Linux)
     ├─ ocr_inference.py          # Client script (optional)
     ├─ Dockerfile                # Container definition
     ├─ docker-compose.yml        # Docker Compose config
@@ -266,7 +272,7 @@ Docker Container (Ubuntu 22.04 + CUDA 11.8)
    - Loads DeepSeek-OCR model with GPU acceleration
    - Exposes Flask API on port 5000
    - Handles model inference and text extraction
-   - Works on Windows, Linux, and Mac
+   - Works on Windows and Linux
 
 2. **Client Script** (`ocr_inference.py`) - Optional:
    - Python wrapper for Windows users
@@ -292,9 +298,9 @@ Docker Container (Ubuntu 22.04 + CUDA 11.8)
 ```
 ✗ Failed to start container: ...
 ```
-**Solution**: Try without GPU:
+**Solution**: Check that Docker can use your NVIDIA GPU. This command has to list it:
 ```bash
-docker run -d --name deepseek-ocr-server -p 5000:5000 -v D:/data/models:/data/models deepseek-ocr-backend
+docker run --rm --gpus all nvidia/cuda:11.8.0-base-ubuntu22.04 nvidia-smi
 ```
 
 ### Check container logs
@@ -327,15 +333,11 @@ docker build -t deepseek-ocr-backend .
 docker run -d --name deepseek-ocr-server --gpus all -p 5000:5000 -v D:/data/models:/data/models deepseek-ocr-backend
 ```
 
-**Run container without GPU**:
-```bash
-docker run -d --name deepseek-ocr-server -p 5000:5000 -v D:/data/models:/data/models deepseek-ocr-backend
-```
-
 **Test backend directly**:
 ```bash
 curl http://localhost:5000/health
-curl -X POST http://localhost:5000/ocr -H "Content-Type: application/json" -d "{\"image\": \"https://example.com/image.jpg\"}"
+docker cp image.jpg deepseek-ocr-server:/tmp/image.jpg
+curl -X POST http://localhost:5000/ocr -H "Content-Type: application/json" -d "{\"image_path\": \"/tmp/image.jpg\"}"
 ```
 
 ## Docker Compose Commands
@@ -402,19 +404,16 @@ Response:
 - [Dockerfile](Dockerfile) - Container definition with CUDA 11.8
 - [docker-compose.yml](docker-compose.yml) - Docker Compose configuration
 - [requirements.txt](requirements.txt) - Python dependencies (exact versions)
-- [.env](.env) - Configuration file
-- [.env.example](.env.example) - Configuration template
+- [.env.example](.env.example) - Configuration template; copy it to `.env`
 
 ## Performance
 
 - **First run**: ~10-15 minutes (Docker build + model download)
 - **Subsequent runs**: ~30 seconds startup time
-- **OCR Speed**:
-  - With GPU: 1-5 seconds (simple images), 10-30 seconds (complex documents)
-  - With CPU: 10-60 seconds (significantly slower)
+- **OCR Speed**: 1-5 seconds (simple images), 10-30 seconds (complex documents)
 - **Model caching**: Models cached in your configured path and reused
 - **Model size**: ~6.68 GB
-- **GPU**: NVIDIA GPU recommended (tested on RTX 3090), works on CPU too
+- **GPU**: NVIDIA GPU required (tested on RTX 3090)
 
 ## Technical Details
 
@@ -457,7 +456,7 @@ Response:
 
 3. **POST /ocr/stream** - Streaming OCR with Server-Sent Events
 
-   Returns real-time progress updates
+   Returns progress updates. For the text itself, use `/ocr`: the stream currently ends with "No text extracted".
 
 ## Troubleshooting
 
